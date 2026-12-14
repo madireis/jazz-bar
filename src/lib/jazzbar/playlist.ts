@@ -26,9 +26,21 @@ export const TRACKS: Track[] = [
     artist: "Live Radio",
   },
   {
-    id: "relaxing-jazz",
-    url: "http://stream-02-eu.relaxingjazz.com/stream/3/",
-    title: "Relaxing Jazz EU",
+    id: "tsf-jazz",
+    url: "https://tsfjazz.ice.infomaniak.ch/tsfjazz-high.mp3",
+    title: "TSF Jazz Paris",
     artist: "Live Radio",
+  },
+  {
+    id: "groove-salad",
+    url: "https://ice1.somafm.com/groovesalad-128-mp3",
+    title: "SomaFM Groove Salad",
+    artist: "Ambient / Downtempo",
+  },
+  {
+    id: "sonic-universe",
+    url: "https://ice2.somafm.com/sonicuniverse-128-mp3",
+    title: "SomaFM Sonic Universe",
+    artist: "Nu-Jazz / Avant-Garde",
   },
 ];

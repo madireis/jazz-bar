@@ -119,6 +119,7 @@ export function loadSettings(): JazzbarSettings {
       ...DEFAULT_SETTINGS,
       ...parsed,
       ambience: { ...DEFAULT_SETTINGS.ambience, ...(parsed.ambience ?? {}) },
+      customPreset: { ...DEFAULT_SETTINGS.customPreset, ...(parsed.customPreset ?? {}) },
       effects,
       theme: parsed.theme || "classic",
     };
@@ -184,4 +185,8 @@ export function saveSessionLog(log: SessionLog) {
   // Keep only last 100 sessions to prevent localStorage bloat
   if (history.length > 100) history.pop();
   window.localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+}
+export function clearHistory() {
+  if (!isBrowser()) return;
+  window.localStorage.removeItem(HISTORY_KEY);
 }

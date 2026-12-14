@@ -91,10 +91,14 @@ export class Ambience {
 
   private getPanValue(key: AmbienceKey): number {
     switch (key) {
-      case "rain": return -0.8;
-      case "fire": return 0.8;
-      case "wind": return -0.3;
-      default: return 0;
+      case "rain":
+        return -0.8;
+      case "fire":
+        return 0.8;
+      case "wind":
+        return -0.3;
+      default:
+        return 0;
     }
   }
 
@@ -110,7 +114,9 @@ export class Ambience {
     if (key === "mumbling") fileUrl = `${base}bar_murmur.ogg`;
 
     if (fileUrl && typeof Audio !== "undefined") {
+      if (v === 0 && !this.audioTags[key]) return;
       const ctx = this.ensure();
+      if (v > 0 && ctx.state === "suspended") ctx.resume().catch(() => {});
       if (!this.audioTags[key]) {
         const a = new Audio(fileUrl);
         a.loop = true;
@@ -135,7 +141,8 @@ export class Ambience {
     }
 
     if (v > 0) {
-      this.ensure();
+      const ctx = this.ensure();
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
       if (!this.voices[key]) this.startProcedural(key);
       const voice = this.voices[key]!;
       voice.gain.gain.setTargetAtTime(v * voiceTrim(key), this.ctx!.currentTime, 0.15);
@@ -149,10 +156,10 @@ export class Ambience {
     const ctx = this.ensure();
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    
+
     const panner = ctx.createStereoPanner();
     panner.pan.value = this.getPanValue(key);
-    
+
     gain.connect(panner).connect(this.master!);
 
     const nodes: AudioNode[] = [panner];

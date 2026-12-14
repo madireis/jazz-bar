@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TRACKS } from "@/lib/jazzbar/playlist";
 import { AMBIENCE_LIST, getAmbience, type AmbienceKey } from "@/lib/jazzbar/ambience";
 import { fadeVolume } from "@/lib/jazzbar/sfx";
-import { loadHistory, type JazzbarSettings, type EffectToggles, type SessionLog } from "@/lib/jazzbar/storage";
+import { type JazzbarSettings, type EffectToggles, type SessionLog } from "@/lib/jazzbar/storage";
 
 type Playing = { kind: "none" } | { kind: "track"; trackIndex: number };
 
@@ -11,6 +11,7 @@ interface Props {
   onClose: () => void;
   settings: JazzbarSettings;
   setSettings: (updater: (s: JazzbarSettings) => JazzbarSettings) => void;
+  history: SessionLog[];
 }
 
 type TabKey = "music" | "ambience" | "effects" | "stats";
@@ -22,15 +23,15 @@ const EFFECT_ITEMS: { key: keyof EffectToggles; label: string; emoji: string; de
   { key: "visualizer", label: "Visualizer", emoji: "🎵", desc: "Music-reactive particles" },
 ];
 
-export default function MusicPicker({ open, onClose, settings, setSettings }: Props) {
+export default function MusicPicker({ open, onClose, settings, setSettings, history }: Props) {
   const [tab, setTab] = useState<TabKey>("music");
   const [playing, setPlaying] = useState<Playing>({ kind: "none" });
   const [streamError, setStreamError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [history, setHistory] = useState<SessionLog[]>([]);
-  const [, setVinylRate] = useState(1);
+  const [newChannelName, setNewChannelName] = useState("");
   const [newChannelUrl, setNewChannelUrl] = useState("");
+  const [channelFormError, setChannelFormError] = useState<string | null>(null);
 
   const allTracks = useMemo(() => {
     return [...TRACKS, ...(settings.customChannels || [])];
@@ -39,7 +40,6 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const restoredRef = useRef(false);
-  const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
   const fadeRafRef = useRef(0);
 
   const ambience = useMemo(() => getAmbience(), []);
@@ -54,8 +54,6 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
         if (idx >= 0) setPlaying({ kind: "track", trackIndex: idx });
       }
     }
-    // Load history whenever we open the picker to ensure it's fresh
-    setHistory(loadHistory());
   }, [open, settings.lastTrackId, allTracks]);
 
   // Removed connectToAnalyser because routing external radio streams into Web Audio API without CORS headers causes the browser to output silence.
@@ -104,9 +102,7 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
         if (isPlaying) {
           if (ts - lastPoll > 250) {
             lastPoll = ts;
-            const rate = 0.94 + 0.12 * (0.5 + 0.5 * Math.sin(ts / 2000));
-            setVinylRate(rate);
-            v.playbackRate = rate;
+            v.playbackRate = 0.94 + 0.12 * (0.5 + 0.5 * Math.sin(ts / 2000));
           }
           if (v.paused) v.play().catch(() => {});
         } else {
@@ -125,16 +121,6 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [isPlaying]);
-
-  // Ambience: apply current levels & mute to engine
-  useEffect(() => {
-    if (!open) return;
-    ambience.resume();
-    ambience.setMuted(settings.ambientMuted);
-    (Object.keys(settings.ambience) as AmbienceKey[]).forEach((k) => {
-      ambience.setLevel(k, settings.ambience[k]);
-    });
-  }, [open, settings.ambience, settings.ambientMuted, ambience]);
 
   const stopMusic = () => {
     const a = audioRef.current;
@@ -172,8 +158,16 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
   // Listen for N key to switch tracks
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
-      if (e.key === "n" && playing.kind === "track") {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (e.key.toLowerCase() === "n" && playing.kind === "track") {
         next();
       }
     };
@@ -182,7 +176,9 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
   }, [playing, next]);
 
   const headerTitle =
-    playing.kind === "track" && playing.trackIndex < allTracks.length ? allTracks[playing.trackIndex].title : "Pick a station";
+    playing.kind === "track" && playing.trackIndex < allTracks.length
+      ? allTracks[playing.trackIndex].title
+      : "Pick a station";
 
   return (
     <aside
@@ -220,7 +216,11 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
 
       <audio
         ref={audioRef}
-        src={playing.kind === "track" && playing.trackIndex < allTracks.length ? allTracks[playing.trackIndex].url : ""}
+        src={
+          playing.kind === "track" && playing.trackIndex < allTracks.length
+            ? allTracks[playing.trackIndex].url
+            : ""
+        }
         autoPlay
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
@@ -382,9 +382,9 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
                           } else if (playing.kind === "track" && playing.trackIndex > i) {
                             setPlaying({ kind: "track", trackIndex: playing.trackIndex - 1 });
                           }
-                          setSettings(s => ({
+                          setSettings((s) => ({
                             ...s,
-                            customChannels: (s.customChannels || []).filter(c => c.id !== t.id)
+                            customChannels: (s.customChannels || []).filter((c) => c.id !== t.id),
                           }));
                         }}
                         className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1 text-dim hover:text-fire transition-colors"
@@ -402,41 +402,78 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
               <div className="font-mono text-[10px] uppercase tracking-[0.3em] text-dim mb-2">
                 add custom station
               </div>
-              <form 
+              <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!newChannelUrl.trim()) return;
-                  const newId = "custom-" + Date.now();
-                  setSettings(s => ({
-                    ...s,
-                    customChannels: [
-                      ...(s.customChannels || []),
-                      {
-                        id: newId,
-                        title: "Custom Station " + ((s.customChannels?.length || 0) + 1),
-                        artist: "User Added",
-                        url: newChannelUrl.trim()
-                      }
-                    ]
-                  }));
-                  setNewChannelUrl("");
+                  const trimmedUrl = newChannelUrl.trim();
+                  if (!trimmedUrl) return;
+                  try {
+                    const parsed = new URL(trimmedUrl);
+                    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+                      setChannelFormError("Use an http:// or https:// stream URL.");
+                      return;
+                    }
+                    if (
+                      typeof window !== "undefined" &&
+                      window.location.protocol === "https:" &&
+                      parsed.protocol === "http:"
+                    ) {
+                      setChannelFormError("HTTPS pages block http:// streams. Use https://.");
+                      return;
+                    }
+                    const fallbackTitle = parsed.hostname.replace(/^www\./, "");
+                    const newId = "custom-" + Date.now();
+                    setSettings((s) => ({
+                      ...s,
+                      customChannels: [
+                        ...(s.customChannels || []),
+                        {
+                          id: newId,
+                          title: newChannelName.trim() || fallbackTitle,
+                          artist: "User Added",
+                          url: trimmedUrl,
+                        },
+                      ],
+                    }));
+                    setNewChannelName("");
+                    setNewChannelUrl("");
+                    setChannelFormError(null);
+                  } catch {
+                    setChannelFormError("Enter a valid audio stream URL.");
+                  }
                 }}
-                className="flex gap-2"
+                className="flex flex-col gap-2"
               >
                 <input
-                  type="url"
-                  placeholder="Paste audio URL (.mp3, stream, etc)"
-                  value={newChannelUrl}
-                  onChange={(e) => setNewChannelUrl(e.target.value)}
-                  className="flex-1 rounded-md border border-amber/10 bg-black/20 px-3 py-1.5 font-sans text-xs text-cream outline-none transition placeholder:text-dim hover:border-amber/30 focus:border-amber focus:bg-black/40"
+                  type="text"
+                  placeholder="Station name (optional)"
+                  value={newChannelName}
+                  onChange={(e) => setNewChannelName(e.target.value)}
+                  maxLength={40}
+                  className="rounded-md border border-amber/10 bg-black/20 px-3 py-1.5 font-sans text-xs text-cream outline-none transition placeholder:text-dim hover:border-amber/30 focus:border-amber focus:bg-black/40"
                 />
-                <button
-                  type="submit"
-                  disabled={!newChannelUrl.trim()}
-                  className="rounded-md bg-amber/10 px-3 py-1.5 font-mono text-xs text-amber transition hover:bg-amber hover:text-[oklch(0.12_0.012_50)] disabled:opacity-50 disabled:hover:bg-amber/10 disabled:hover:text-amber"
-                >
-                  +
-                </button>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    placeholder="Paste audio URL (.mp3, stream, etc)"
+                    value={newChannelUrl}
+                    onChange={(e) => {
+                      setNewChannelUrl(e.target.value);
+                      if (channelFormError) setChannelFormError(null);
+                    }}
+                    className="flex-1 rounded-md border border-amber/10 bg-black/20 px-3 py-1.5 font-sans text-xs text-cream outline-none transition placeholder:text-dim hover:border-amber/30 focus:border-amber focus:bg-black/40"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!newChannelUrl.trim()}
+                    className="rounded-md bg-amber/10 px-3 py-1.5 font-mono text-xs text-amber transition hover:bg-amber hover:text-[oklch(0.12_0.012_50)] disabled:opacity-50 disabled:hover:bg-amber/10 disabled:hover:text-amber"
+                  >
+                    +
+                  </button>
+                </div>
+                {channelFormError && (
+                  <p className="font-mono text-[10px] text-fire">{channelFormError}</p>
+                )}
               </form>
             </div>
           </div>
@@ -449,7 +486,10 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
               ambience mixer
             </div>
             <button
-              onClick={() => setSettings((s) => ({ ...s, ambientMuted: !s.ambientMuted }))}
+              onClick={() => {
+                ambience.resume();
+                setSettings((s) => ({ ...s, ambientMuted: !s.ambientMuted }));
+              }}
               className={`rounded-md px-2 py-1 font-mono text-xs transition-colors ${settings.ambientMuted ? "text-dim" : "text-amber"}`}
             >
               {settings.ambientMuted ? "muted" : "live"}
@@ -470,12 +510,13 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
                     </div>
                     <div className="mt-1.5 flex items-center gap-2">
                       <button
-                        onClick={() =>
+                        onClick={() => {
+                          ambience.resume();
                           setSettings((s) => ({
                             ...s,
                             ambience: { ...s.ambience, [key]: level > 0 ? 0 : 40 },
-                          }))
-                        }
+                          }));
+                        }}
                         className="w-6 text-center text-cream/80 transition-colors hover:text-amber"
                       >
                         {level === 0 ? "🔇" : "🔊"}
@@ -485,12 +526,13 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
                         min={0}
                         max={100}
                         value={level}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          ambience.resume();
                           setSettings((s) => ({
                             ...s,
                             ambience: { ...s.ambience, [key]: parseInt(e.target.value, 10) },
-                          }))
-                        }
+                          }));
+                        }}
                         className="flex-1 accent-amber"
                         aria-label={`${label} volume`}
                       />
@@ -510,18 +552,19 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
             </div>
           </div>
           <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-            
             {/* Theme Selector */}
             <div className="mt-2 mb-4 rounded-lg border border-amber/10 bg-black/20 p-3">
-              <div className="mb-2 font-mono text-[10px] uppercase tracking-widest text-dim">color theme</div>
+              <div className="mb-2 font-mono text-[10px] uppercase tracking-widest text-dim">
+                color theme
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 {(["classic", "midnight", "matcha", "neon"] as const).map((t) => (
                   <button
                     key={t}
-                    onClick={() => setSettings(s => ({ ...s, theme: t }))}
+                    onClick={() => setSettings((s) => ({ ...s, theme: t }))}
                     className={`rounded text-xs font-mono py-1.5 transition-colors ${
-                      settings.theme === t 
-                        ? "bg-amber/20 text-amber border border-amber/30" 
+                      settings.theme === t
+                        ? "bg-amber/20 text-amber border border-amber/30"
                         : "bg-black/30 text-cream/60 border border-transparent hover:text-cream hover:bg-black/50"
                     }`}
                   >
@@ -610,10 +653,13 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
                   <span className="inline-block w-16 text-amber">A</span> Toggle ambience
                 </div>
                 <div>
+                  <span className="inline-block w-16 text-amber">Z</span> Toggle zen mode
+                </div>
+                <div>
                   <span className="inline-block w-16 text-amber">F</span> Fullscreen
                 </div>
                 <div>
-                  <span className="inline-block w-16 text-amber">Esc</span> End session
+                  <span className="inline-block w-16 text-amber">Esc</span> Close / End session
                 </div>
               </div>
             </div>
@@ -630,16 +676,16 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
           <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-5 pb-4">
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div className="rounded-lg border border-amber/10 bg-black/20 p-4 text-center">
-                <div className="font-sans text-3xl font-bold text-amber">
-                  {history.length}
-                </div>
+                <div className="font-sans text-3xl font-bold text-amber">{history.length}</div>
                 <div className="mt-1 font-mono text-[10px] uppercase tracking-widest text-dim">
                   Total Sessions
                 </div>
               </div>
               <div className="rounded-lg border border-amber/10 bg-black/20 p-4 text-center">
                 <div className="font-sans text-3xl font-bold text-amber">
-                  {Math.round(history.reduce((acc, l) => acc + l.durationMinutes, 0) / 60 * 10) / 10}h
+                  {Math.round((history.reduce((acc, l) => acc + l.durationMinutes, 0) / 60) * 10) /
+                    10}
+                  h
                 </div>
                 <div className="mt-1 font-mono text-[10px] uppercase tracking-widest text-dim">
                   Deep Work
@@ -662,7 +708,11 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
                       <div className="flex-1 pr-2">
                         <div className="font-sans text-sm text-cream">{log.task}</div>
                         <div className="font-mono text-[10px] text-dim">
-                          {new Date(log.timestamp).toLocaleDateString()} at {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {new Date(log.timestamp).toLocaleDateString()} at{" "}
+                          {new Date(log.timestamp).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                         </div>
                       </div>
                       <div className="font-mono text-xs text-amber">{log.durationMinutes}m</div>

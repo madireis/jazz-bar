@@ -128,6 +128,5 @@ const base = import.meta.env.BASE_URL;
 
 export const sfx = {
   start: createPool(`${base}timerstart.wav`, 2),
-  growth: createPool(`${base}growth.wav`, 2),
   alarm: createPool(`${base}alarm.wav`, 2),
 };
