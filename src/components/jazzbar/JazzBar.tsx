@@ -1,5 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { STAGE_COUNT } from "@/lib/jazzbar/scene";
+import {
+  Check,
+  Disc3,
+  EyeOff,
+  Flame,
+  Headphones,
+  Image as ImageIcon,
+  Infinity as InfinityIcon,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  Plus,
+  Receipt,
+  SkipForward,
+  Square,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { SCENES, STAGE_COUNT } from "@/lib/jazzbar/scene";
 import { getAmbience, type AmbienceKey } from "@/lib/jazzbar/ambience";
 import {
   DEFAULT_SETTINGS,
@@ -18,12 +38,16 @@ export default function JazzBar() {
   const [entered, setEntered] = useState(false);
   const [settings, setSettings] = useState<JazzbarSettings>(DEFAULT_SETTINGS);
   const [typed, setTyped] = useState("");
+  const [typingDone, setTypingDone] = useState(false);
   const [newTaskText, setNewTaskText] = useState("");
   const [controlsVisible, setControlsVisible] = useState(true);
   const [musicOpen, setMusicOpen] = useState(false);
+  const [customPopoverOpen, setCustomPopoverOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [radioPlaying, setRadioPlaying] = useState(false);
+  const [radioTitle, setRadioTitle] = useState<string | null>(null);
 
   const idleTimerRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -48,6 +72,12 @@ export default function JazzBar() {
   } = usePomodoroTimer(settings);
 
   const rainActive = settings.ambience.rain > 0 && !settings.ambientMuted;
+  const anyAmbienceActive =
+    !settings.ambientMuted && Object.values(settings.ambience).some((v) => v > 0);
+  const activeScene = useMemo(
+    () => SCENES.find((s) => s.id === settings.scene) ?? SCENES[0],
+    [settings.scene],
+  );
 
   const reducedMotion = useMemo(
     () =>
@@ -83,27 +113,39 @@ export default function JazzBar() {
   // Typewriter quote animation
   useEffect(() => {
     setTyped("");
+    setTypingDone(false);
     let i = 0;
     const full = `"${quote.text}" — ${quote.author}`;
     const id = window.setInterval(() => {
       i++;
       setTyped(full.slice(0, i));
-      if (i >= full.length) window.clearInterval(id);
-    }, 28);
+      if (i >= full.length) {
+        setTypingDone(true);
+        window.clearInterval(id);
+      }
+    }, 24);
     return () => window.clearInterval(id);
   }, [quote]);
 
-  // Canvas particle system
+  // Living particle & light canvas
   useEffect(() => {
     if (!canvasRef.current || !settings.effects.particles) return;
     const sys = createParticleSystem(canvasRef.current, () => ({
       stage,
+      scene: settings.scene,
       rainActive,
       reducedMotion: !!reducedMotion,
       visualizerEnabled: settings.effects.visualizer,
     }));
     return () => sys.stop();
-  }, [settings.effects.particles, settings.effects.visualizer, stage, rainActive, reducedMotion]);
+  }, [
+    settings.effects.particles,
+    settings.effects.visualizer,
+    settings.scene,
+    stage,
+    rainActive,
+    reducedMotion,
+  ]);
 
   // Fullscreen listener
   useEffect(() => {
@@ -120,11 +162,13 @@ export default function JazzBar() {
     }
   }, []);
 
-  // Idle controls fade
+  // Idle controls fade (keep UI visible when idle, in drawer, or modal open)
+  const uiPinned = phase === "idle" || musicOpen || statsOpen || customPopoverOpen;
+
   const bumpActivity = useCallback(() => {
     setControlsVisible(true);
     if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
-    idleTimerRef.current = window.setTimeout(() => setControlsVisible(false), 5000);
+    idleTimerRef.current = window.setTimeout(() => setControlsVisible(false), 5500);
   }, []);
 
   useEffect(() => {
@@ -140,11 +184,18 @@ export default function JazzBar() {
     };
   }, [entered, bumpActivity]);
 
+  const showControls = (uiPinned || controlsVisible) && !zenMode;
+
   const enterLounge = useCallback(() => {
     unlockAudio();
     ambience.resume();
     setEntered(true);
   }, [ambience]);
+
+  const handlePlaybackChange = useCallback((playing: boolean, title: string | null) => {
+    setRadioPlaying(playing);
+    setRadioTitle(title);
+  }, []);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -174,7 +225,8 @@ export default function JazzBar() {
         if (phase === "idle") startSession();
         else togglePause();
       } else if (e.key === "Escape") {
-        if (statsOpen) setStatsOpen(false);
+        if (customPopoverOpen) setCustomPopoverOpen(false);
+        else if (statsOpen) setStatsOpen(false);
         else if (musicOpen) setMusicOpen(false);
         else if (zenMode) setZenMode(false);
         else if (phase !== "idle") endSession();
@@ -195,6 +247,7 @@ export default function JazzBar() {
     entered,
     enterLounge,
     phase,
+    customPopoverOpen,
     statsOpen,
     musicOpen,
     zenMode,
@@ -205,243 +258,388 @@ export default function JazzBar() {
     ambience,
   ]);
 
-  if (!entered) {
-    return (
-      <button
-        onClick={enterLounge}
-        className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background text-foreground transition hover:bg-[oklch(0.16_0.018_50)] cursor-pointer"
-      >
-        <div className="font-mono text-sm uppercase tracking-[0.4em] text-amber/70 float-up">
-          jazz bar
-        </div>
-        <div className="font-mono text-2xl text-cream md:text-4xl float-up-delay-1">
-          click to enter the lounge
-        </div>
-        <div className="max-w-md px-6 text-center text-sm text-dim float-up-delay-2">
-          A cozy focus room. Press Space to start a session. The scene builds the longer you stay.
-        </div>
-        <div className="mt-6 text-xs uppercase tracking-widest text-amber neon-glow enter-breathe float-up-delay-3">
-          ~ * jazz bar * ~
-        </div>
-      </button>
-    );
-  }
-
   const customPreset = {
     label: "Custom",
     work: settings.customPreset?.work ?? 25,
     rest: settings.customPreset?.rest ?? 5,
   };
 
+  const activeFocusTask =
+    settings.tasks.find((t) => !t.done && t.id === settings.activeTaskId) ||
+    settings.tasks.find((t) => !t.done) ||
+    null;
+
+  const remainingTaskCount = settings.tasks.filter((t) => !t.done).length;
+
+  if (!entered) {
+    return (
+      <div
+        onClick={enterLounge}
+        className={`theme-${settings.theme} group fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-background text-foreground cursor-pointer`}
+      >
+        <img
+          src={`${import.meta.env.BASE_URL}${activeScene.image}`}
+          alt=""
+          className="scene-image scale-105 brightness-[0.32] blur-[3px] transition-transform duration-1000 group-hover:scale-[1.07]"
+        />
+        <div className="bg-scrim" />
+
+        <div className="relative z-10 flex flex-col items-center px-6 text-center">
+          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-amber/30 bg-black/40 backdrop-blur-md shadow-[0_0_32px_rgba(var(--amber-rgb),0.18)]">
+            <Disc3 className="h-6 w-6 text-amber animate-[spin_8s_linear_infinite]" />
+          </div>
+
+          <div className="font-mono text-[11px] uppercase tracking-[0.45em] text-amber/80">
+            jazz bar · midnight focus lounge
+          </div>
+
+          <h1 className="mt-3 font-serif text-4xl italic text-cream sm:text-5xl md:text-6xl">
+            Step inside the lounge.
+          </h1>
+
+          <p className="mt-3 max-w-md font-sans text-sm leading-relaxed text-cream/70">
+            Live jazz radio, layered rain &amp; hearth ambience, and distraction-free focus
+            sessions.
+          </p>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              enterLounge();
+            }}
+            className="mt-8 inline-flex items-center gap-2.5 rounded-full border border-amber/40 bg-amber/15 px-6 py-2.5 font-mono text-xs uppercase tracking-[0.25em] text-amber backdrop-blur-md transition group-hover:bg-amber group-hover:text-[#120e0b] cursor-pointer"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+            <span>Click or press Space to enter</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`theme-${settings.theme} relative h-screen w-screen overflow-hidden`}>
-      {/* Top bar */}
-      <header
-        className={`pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between px-6 pt-5 transition-opacity duration-300 ${
-          controlsVisible && !zenMode ? "opacity-100" : "opacity-0"
-        }`}
-      >
-        <div className="pointer-events-auto glass rounded-xl px-4 py-2 font-mono text-sm text-cream flex items-center gap-2">
-          {phase === "idle"
-            ? "ready"
-            : phase === "paused"
-              ? "paused"
-              : phase === "break"
-                ? "break"
-                : "focus"}
-          <span className="ml-3 text-amber">{formatTime(remaining)}</span>
-        </div>
-        <div className="pointer-events-auto glass rounded-xl px-4 py-2 text-xs uppercase tracking-widest text-gold">
-          groove · {groove}
-        </div>
-      </header>
-
-      {/* Full-bleed pixel-art looping video scene */}
+      {/* Living Atmospheric Backdrop */}
       <div className="absolute inset-0 z-0 overflow-hidden bg-[oklch(0.08_0.012_50)]">
-        <video
-          src={`${import.meta.env.BASE_URL}bg-loop-smooth.mp4`}
-          poster={`${import.meta.env.BASE_URL}bar-bg.jpeg`}
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="bg-video"
+        <img
+          key={activeScene.id}
+          src={`${import.meta.env.BASE_URL}${activeScene.image}`}
+          alt={activeScene.name}
+          className="scene-image scene-breathe fade-in"
         />
+        <div className="bg-scrim" />
         {settings.effects.glow && <div className="warm-glow" />}
         {settings.effects.crt && <div className="crt-overlay" />}
       </div>
 
-      {/* Center scene */}
-      <main className="relative z-10 flex h-full w-full flex-col items-center justify-end pb-32">
+      {/* Top HUD */}
+      <header
+        className={`pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between px-5 pt-4 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          musicOpen ? "md:pr-[420px]" : ""
+        } ${showControls ? "opacity-100" : "opacity-0"}`}
+      >
+        <div className="pointer-events-auto flex items-center gap-2">
+          <div className="glass-subtle flex items-center gap-2.5 rounded-full px-3.5 py-1.5 font-mono text-xs text-cream">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                phase === "work"
+                  ? "bg-amber animate-pulse shadow-[0_0_8px_rgba(var(--amber-rgb),0.8)]"
+                  : phase === "break"
+                    ? "bg-fire animate-pulse"
+                    : phase === "paused"
+                      ? "bg-amber/50"
+                      : "bg-cream/35"
+              }`}
+            />
+            <span className="uppercase tracking-wider">{phase === "idle" ? "ready" : phase}</span>
+            <span className="text-dim">·</span>
+            <span className="text-cream/65">
+              stage {stage + 1}/{STAGE_COUNT}
+            </span>
+          </div>
+
+          <button
+            onClick={() =>
+              setSettings((s) => ({
+                ...s,
+                scene: s.scene === "lounge" ? "rain-booth" : "lounge",
+              }))
+            }
+            className="glass-subtle hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] text-cream/75 transition hover:border-amber/30 hover:text-amber cursor-pointer"
+            title="Switch lounge room"
+          >
+            <ImageIcon className="h-3 w-3 text-amber/80" />
+            <span>{activeScene.name}</span>
+          </button>
+
+          {radioPlaying && radioTitle && (
+            <button
+              onClick={() => setMusicOpen(true)}
+              className="glass-subtle hidden lg:inline-flex items-center gap-2 rounded-full px-3 py-1.5 font-mono text-[11px] text-amber transition hover:border-amber/35 cursor-pointer"
+            >
+              <span className="flex h-2.5 items-end gap-[2px]" aria-hidden="true">
+                <span className="eq-bar w-[2px] h-full rounded-full bg-amber" />
+                <span
+                  className="eq-bar w-[2px] h-full rounded-full bg-amber"
+                  style={{ animationDelay: "0.2s" }}
+                />
+                <span
+                  className="eq-bar w-[2px] h-full rounded-full bg-amber"
+                  style={{ animationDelay: "0.4s" }}
+                />
+              </span>
+              <span className="max-w-[140px] truncate">{radioTitle}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            onClick={() => setStatsOpen(true)}
+            className="glass-subtle inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-xs uppercase tracking-widest text-gold transition hover:border-amber/35 hover:text-amber cursor-pointer"
+            title="View session receipt"
+          >
+            <Flame className="h-3.5 w-3.5 text-amber" />
+            <span>groove · {groove}</span>
+          </button>
+
+          <button
+            onClick={() => setZenMode(true)}
+            className="glass-subtle hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] text-cream/70 transition hover:border-amber/30 hover:text-amber cursor-pointer"
+            title="Enter Zen Mode (Z)"
+          >
+            <EyeOff className="h-3 w-3" />
+            <span>zen</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Center Hero Stage */}
+      <main
+        className={`relative z-10 flex h-full w-full flex-col items-center justify-center px-4 pb-24 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          musicOpen ? "md:pr-[400px]" : ""
+        }`}
+      >
         <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
 
-        <div className="relative z-10 mt-6 max-w-2xl px-6 text-center">
-          <p className="font-sans text-base italic text-cream/95 drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)] md:text-lg">
+        {/* Quote */}
+        <div className="relative z-10 max-w-xl px-4 text-center">
+          <p className="font-serif text-lg italic leading-snug text-cream/90 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] md:text-2xl">
             {typed}
-            <span className="ml-0.5 inline-block w-2 animate-pulse text-amber">▍</span>
+            {!typingDone && (
+              <span className="ml-1 inline-block w-1.5 animate-pulse text-amber/80">▍</span>
+            )}
           </p>
         </div>
 
+        {/* Hero Timer */}
         <div
-          className={`${phase === "work" || phase === "break" ? "tick-pulse" : ""} mt-4 font-mono text-6xl font-bold text-amber md:text-7xl`}
+          className={`${phase === "work" || phase === "break" ? "tick-pulse" : ""} relative z-10 mt-3 font-mono text-7xl font-semibold tracking-tight tabular-nums text-amber sm:text-8xl`}
           style={{
-            textShadow: "0 0 24px rgba(var(--amber-rgb), 0.45), 0 2px 12px rgba(0,0,0,0.7)",
+            textShadow: "0 0 36px rgba(var(--amber-rgb), 0.35), 0 4px 18px rgba(0,0,0,0.85)",
           }}
         >
           {formatTime(remaining)}
         </div>
 
-        <div className="mt-3 h-1 w-64 overflow-hidden rounded-full bg-black/40 backdrop-blur-sm">
+        {/* Progress Track */}
+        <div className="relative z-10 mt-3 h-1 w-64 overflow-hidden rounded-full bg-white/10 backdrop-blur-sm sm:w-72">
           <div
-            className="h-full bg-amber transition-all duration-300"
+            className="h-full rounded-full bg-amber transition-all duration-300 shadow-[0_0_10px_rgba(var(--amber-rgb),0.6)]"
             style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
           />
         </div>
 
+        {/* Active Focus Task Chip (stays subtle in focus, fades in Zen) */}
+        {activeFocusTask && phase !== "idle" && !zenMode && (
+          <div className="relative z-10 mt-3 inline-flex items-center gap-2 rounded-full border border-amber/20 bg-black/45 px-3.5 py-1 font-sans text-xs text-cream/85 backdrop-blur-md">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber" />
+            <span className="text-dim">focusing on</span>
+            <span className="font-medium text-cream">{activeFocusTask.text}</span>
+          </div>
+        )}
+
+        {/* Focus Intent / Tasks Card */}
         <div
-          className={`mt-5 min-h-[4rem] w-full max-w-sm rounded-lg bg-black/20 backdrop-blur-md p-3 border border-amber/10 shadow-lg transition-opacity duration-300 ${
-            zenMode ? "opacity-0 pointer-events-none" : "opacity-100 pointer-events-auto"
+          className={`relative z-10 mt-5 w-full max-w-sm rounded-2xl glass p-3.5 transition-all duration-300 ${
+            zenMode ? "opacity-0 pointer-events-none scale-95" : "opacity-100 pointer-events-auto"
           }`}
         >
-          {phase === "idle" && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newTaskText.trim()) return;
-                setSettings((s) => ({
-                  ...s,
-                  tasks: [
-                    ...s.tasks,
-                    { id: Date.now().toString(), text: newTaskText.trim(), done: false },
-                  ],
-                }));
-                setNewTaskText("");
-              }}
-              className="flex gap-2 mb-3"
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const text = newTaskText.trim();
+              if (!text) return;
+              const newId = Date.now().toString();
+              setSettings((s) => ({
+                ...s,
+                tasks: [...s.tasks, { id: newId, text, done: false }],
+                activeTaskId: s.activeTaskId ?? newId,
+              }));
+              setNewTaskText("");
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              placeholder="What are you working on tonight?"
+              value={newTaskText}
+              onChange={(e) => setNewTaskText(e.target.value)}
+              className="flex-1 rounded-xl border border-amber/15 bg-black/35 px-3 py-1.5 font-sans text-sm text-cream outline-none transition placeholder:text-dim/80 hover:border-amber/35 focus:border-amber focus:bg-black/50"
+              maxLength={60}
+            />
+            <button
+              type="submit"
+              disabled={!newTaskText.trim()}
+              className="inline-flex items-center justify-center rounded-xl bg-amber/20 px-3 py-1.5 font-mono text-xs text-amber transition hover:bg-amber hover:text-[#120e0b] disabled:opacity-35 cursor-pointer"
+              aria-label="Add task"
             >
-              <input
-                type="text"
-                placeholder="Add a task..."
-                value={newTaskText}
-                onChange={(e) => setNewTaskText(e.target.value)}
-                className="flex-1 rounded border border-amber/20 bg-black/30 px-3 py-1 font-sans text-sm text-cream outline-none transition placeholder:text-dim hover:border-amber/40 focus:border-amber focus:bg-black/40"
-                maxLength={60}
-              />
-              <button
-                type="submit"
-                disabled={!newTaskText.trim()}
-                className="rounded bg-amber/20 px-3 py-1 font-mono text-xs text-amber transition hover:bg-amber hover:text-[oklch(0.12_0.012_50)] disabled:opacity-50"
-              >
-                add
-              </button>
-            </form>
-          )}
+              <Plus className="h-4 w-4" />
+            </button>
+          </form>
 
-          <ul className="flex max-h-32 flex-col gap-2 overflow-y-auto pr-1">
-            {!settings.tasks || settings.tasks.length === 0 ? (
-              <li className="text-center font-sans text-xs italic text-dim">No tasks added</li>
-            ) : (
-              settings.tasks.map((task) => (
-                <li key={task.id} className="flex items-start gap-3 group">
+          {settings.tasks && settings.tasks.length > 0 && (
+            <div className="mt-3">
+              <div className="mb-1.5 flex items-center justify-between px-1 font-mono text-[10px] uppercase tracking-wider text-dim">
+                <span>
+                  {remainingTaskCount} of {settings.tasks.length} remaining
+                </span>
+                {settings.tasks.some((t) => t.done) && (
                   <button
-                    onClick={() => {
+                    onClick={() =>
                       setSettings((s) => ({
                         ...s,
-                        tasks: s.tasks.map((t) => (t.id === task.id ? { ...t, done: !t.done } : t)),
-                      }));
-                    }}
-                    aria-label={
-                      task.done ? `Mark "${task.text}" undone` : `Mark "${task.text}" done`
+                        tasks: s.tasks.filter((t) => !t.done),
+                      }))
                     }
-                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border ${
-                      task.done
-                        ? "border-amber bg-amber text-black"
-                        : "border-amber/40 bg-transparent hover:border-amber"
-                    } transition-colors`}
+                    className="hover:text-amber transition-colors cursor-pointer"
                   >
-                    {task.done && <span className="text-[10px] leading-none">✓</span>}
+                    clear done
                   </button>
-                  <span
-                    className={`flex-1 text-left font-sans text-sm transition-all ${
-                      task.done ? "text-dim line-through" : "text-cream/90"
-                    }`}
-                  >
-                    {task.text}
-                  </span>
-                  {phase === "idle" && (
-                    <button
-                      onClick={() => {
-                        setSettings((s) => ({
-                          ...s,
-                          tasks: s.tasks.filter((t) => t.id !== task.id),
-                        }));
-                      }}
-                      className="opacity-0 group-hover:opacity-100 px-1 text-dim hover:text-fire transition-colors"
-                      title="Delete task"
-                      aria-label={`Delete "${task.text}"`}
-                    >
-                      ✕
-                    </button>
-                  )}
-                </li>
-              ))
-            )}
-          </ul>
-        </div>
+                )}
+              </div>
 
-        <div
-          className={`mt-2 text-xs uppercase tracking-[0.3em] text-cream/70 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] transition-opacity duration-300 ${
-            zenMode ? "opacity-0 pointer-events-none" : "opacity-100"
-          }`}
-        >
-          stage {stage + 1} / {STAGE_COUNT}
+              <ul className="flex max-h-28 flex-col gap-1.5 overflow-y-auto pr-1">
+                {settings.tasks.map((task) => {
+                  const isFocused = activeFocusTask?.id === task.id;
+                  return (
+                    <li
+                      key={task.id}
+                      className={`flex items-center gap-2.5 rounded-lg px-2 py-1 group transition-colors ${
+                        isFocused && !task.done ? "bg-amber/[0.07]" : "hover:bg-white/[0.03]"
+                      }`}
+                    >
+                      <button
+                        onClick={() => {
+                          setSettings((s) => ({
+                            ...s,
+                            tasks: s.tasks.map((t) =>
+                              t.id === task.id ? { ...t, done: !t.done } : t,
+                            ),
+                          }));
+                        }}
+                        aria-label={
+                          task.done ? `Mark "${task.text}" undone` : `Mark "${task.text}" done`
+                        }
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                          task.done
+                            ? "border-amber bg-amber text-[#120e0b]"
+                            : "border-amber/40 bg-transparent hover:border-amber"
+                        }`}
+                      >
+                        {task.done && <Check className="h-3 w-3 stroke-[3]" />}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          if (!task.done) {
+                            setSettings((s) => ({ ...s, activeTaskId: task.id }));
+                          }
+                        }}
+                        className={`flex-1 truncate text-left font-sans text-sm transition-all cursor-pointer ${
+                          task.done
+                            ? "text-dim line-through"
+                            : isFocused
+                              ? "text-cream font-medium"
+                              : "text-cream/85 hover:text-cream"
+                        }`}
+                        title={!task.done ? "Click to set as active focus task" : undefined}
+                      >
+                        {task.text}
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setSettings((s) => ({
+                            ...s,
+                            tasks: s.tasks.filter((t) => t.id !== task.id),
+                            activeTaskId: s.activeTaskId === task.id ? null : s.activeTaskId,
+                          }));
+                        }}
+                        className="opacity-0 group-hover:opacity-100 rounded p-1 text-dim hover:text-fire transition-all cursor-pointer"
+                        title="Delete task"
+                        aria-label={`Delete "${task.text}"`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </div>
       </main>
 
-      {/* Break & Paused overlays */}
+      {/* Break & Paused Overlays */}
       {phase === "break" && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[oklch(0.1_0.012_50/0.55)] backdrop-blur-sm">
-          <div className="text-center">
-            <div className="font-mono text-sm uppercase tracking-[0.5em] text-fire">break</div>
-            <div className="mt-3 font-mono text-7xl font-bold text-cream">
+        <div
+          className={`pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-black/55 backdrop-blur-md transition-all duration-500 ${
+            musicOpen ? "md:pr-[400px]" : ""
+          }`}
+        >
+          <div className="text-center px-6">
+            <div className="font-mono text-xs uppercase tracking-[0.5em] text-fire">
+              intermission · break
+            </div>
+            <div className="mt-3 font-mono text-7xl font-semibold tabular-nums text-cream md:text-8xl">
               {formatTime(remaining)}
             </div>
-            <div className="mt-3 text-sm text-dim">stretch, breathe, sip something warm</div>
+            <p className="mt-3 font-serif text-xl italic text-cream/70">
+              Stretch, breathe, sip something warm.
+            </p>
           </div>
         </div>
       )}
+
       {phase === "paused" && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[oklch(0.1_0.012_50/0.45)] backdrop-blur-sm">
-          <div className="font-mono text-3xl uppercase tracking-[0.4em] text-amber">paused</div>
+        <div
+          className={`pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-black/45 backdrop-blur-[3px] transition-all duration-500 ${
+            musicOpen ? "md:pr-[400px]" : ""
+          }`}
+        >
+          <div className="rounded-full border border-amber/30 bg-black/60 px-6 py-2 font-mono text-sm uppercase tracking-[0.45em] text-amber backdrop-blur-md">
+            session paused
+          </div>
         </div>
       )}
 
-      {/* Bottom controls */}
+      {/* Floating Bottom Dock */}
       <footer
-        className={`fixed inset-x-0 bottom-0 z-30 flex justify-center px-6 pb-5 transition-opacity duration-300 ${
-          controlsVisible && !zenMode
-            ? "opacity-100 pointer-events-auto"
-            : "opacity-0 pointer-events-none"
+        className={`fixed bottom-0 left-0 right-0 z-30 flex flex-col items-center px-4 pb-5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          musicOpen ? "md:right-[400px]" : ""
+        } ${
+          showControls
+            ? "opacity-100 translate-y-0 pointer-events-auto"
+            : "opacity-0 translate-y-2 pointer-events-none"
         }`}
       >
-        <div className="glass flex flex-wrap items-center justify-center gap-3 rounded-2xl px-5 py-3 text-xs uppercase tracking-widest">
-          <span className="text-dim">jazz session</span>
-          {[...PRESETS, customPreset].map((p) => (
-            <button
-              key={p.label}
-              onClick={() => selectPreset(p)}
-              className={`rounded-md px-3 py-1.5 font-mono transition ${
-                preset.label === p.label
-                  ? "bg-amber/20 text-amber"
-                  : "text-cream/80 hover:bg-amber/10 hover:text-amber"
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-
-          {preset.label === "Custom" && phase === "idle" && (
-            <div className="flex items-center gap-2 border-l border-amber/20 pl-3">
+        {/* Custom Duration Popover */}
+        {customPopoverOpen && phase === "idle" && (
+          <div className="mb-3 flex items-center gap-3 rounded-2xl glass px-4 py-2.5 text-xs">
+            <label className="flex items-center gap-2 font-mono text-cream/80">
+              <span className="text-[10px] uppercase tracking-wider text-dim">focus</span>
               <input
                 type="number"
                 min={1}
@@ -455,10 +653,13 @@ export default function JazzBar() {
                   }));
                   selectPreset({ label: "Custom", work: val, rest: customPreset.rest });
                 }}
-                className="w-12 rounded border border-amber/20 bg-black/30 text-center font-mono text-cream outline-none focus:border-amber py-1"
-                aria-label="Custom work minutes"
+                className="w-14 rounded-lg border border-amber/25 bg-black/45 py-1 text-center font-mono text-cream outline-none focus:border-amber"
               />
-              <span className="text-dim lowercase">work</span>
+              <span className="text-dim">m</span>
+            </label>
+            <span className="h-4 w-px bg-white/10" />
+            <label className="flex items-center gap-2 font-mono text-cream/80">
+              <span className="text-[10px] uppercase tracking-wider text-dim">break</span>
               <input
                 type="number"
                 min={1}
@@ -472,105 +673,186 @@ export default function JazzBar() {
                   }));
                   selectPreset({ label: "Custom", work: customPreset.work, rest: val });
                 }}
-                className="w-12 rounded border border-amber/20 bg-black/30 text-center font-mono text-cream outline-none focus:border-amber py-1"
-                aria-label="Custom rest minutes"
+                className="w-14 rounded-lg border border-amber/25 bg-black/45 py-1 text-center font-mono text-cream outline-none focus:border-amber"
               />
-              <span className="text-dim lowercase">rest</span>
-            </div>
-          )}
+              <span className="text-dim">m</span>
+            </label>
+          </div>
+        )}
 
-          <span className="mx-2 h-4 w-px bg-dim" />
+        <div className="glass flex flex-wrap items-center justify-center gap-1.5 rounded-2xl px-3.5 py-2.5 text-xs">
+          {/* Presets */}
+          <div className="flex items-center gap-1">
+            {[...PRESETS, customPreset].map((p) => {
+              const selected = preset.label === p.label;
+              return (
+                <button
+                  key={p.label}
+                  onClick={() => {
+                    selectPreset(p);
+                    if (p.label === "Custom" && phase === "idle") {
+                      setCustomPopoverOpen((o) => !o);
+                    } else {
+                      setCustomPopoverOpen(false);
+                    }
+                  }}
+                  className={`rounded-lg px-2.5 py-1.5 font-mono text-[11px] transition cursor-pointer ${
+                    selected
+                      ? "bg-amber/20 text-amber font-medium"
+                      : "text-cream/70 hover:bg-white/[0.06] hover:text-cream"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="mx-1.5 h-5 w-px bg-white/10" />
+
+          {/* Primary Play / Pause / Skip / End */}
           {phase === "idle" ? (
             <button
-              onClick={() => startSession()}
-              className="rounded-md bg-amber px-4 py-1.5 font-mono text-[oklch(0.12_0.012_50)] transition hover:brightness-110 btn-glow"
+              onClick={() => {
+                setCustomPopoverOpen(false);
+                startSession();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber px-4 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#120e0b] transition hover:brightness-110 btn-glow cursor-pointer"
             >
-              start
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>start</span>
             </button>
           ) : (
-            <>
+            <div className="flex items-center gap-1.5">
               <button
                 onClick={togglePause}
-                className="rounded-md border border-amber/40 px-3 py-1.5 font-mono text-amber hover:bg-amber/10"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber/40 bg-amber/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-amber hover:bg-amber/20 transition cursor-pointer"
               >
-                {phase === "paused" ? "resume" : "pause"}
+                {phase === "paused" ? (
+                  <>
+                    <Play className="h-3 w-3 fill-current" />
+                    <span>resume</span>
+                  </>
+                ) : (
+                  <>
+                    <Pause className="h-3 w-3 fill-current" />
+                    <span>pause</span>
+                  </>
+                )}
               </button>
               {phase === "break" && (
                 <button
                   onClick={skipBreak}
-                  className="rounded-md px-3 py-1.5 font-mono text-gold hover:bg-amber/10"
+                  className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider text-gold hover:bg-white/[0.06] transition cursor-pointer"
+                  title="Skip break"
                 >
-                  skip
+                  <SkipForward className="h-3.5 w-3.5" />
+                  <span>skip</span>
                 </button>
               )}
               <button
                 onClick={endSession}
-                className="rounded-md px-3 py-1.5 font-mono text-cream/70 hover:text-destructive"
+                className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider text-cream/65 hover:bg-fire/10 hover:text-fire transition cursor-pointer"
+                title="End session (Esc)"
               >
-                end
+                <Square className="h-3 w-3 fill-current" />
+                <span>end</span>
               </button>
-            </>
+            </div>
           )}
 
-          <span className="mx-2 h-4 w-px bg-dim" />
-          <button
-            onClick={() => setSettings((s) => ({ ...s, autoStart: !s.autoStart }))}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono transition ${
-              settings.autoStart
-                ? "bg-amber/20 text-amber"
-                : "text-cream/60 hover:bg-amber/10 hover:text-cream"
-            }`}
-            title="Auto-Flow: automatically start next phase"
-          >
-            <span className="text-lg leading-none">∞</span> flow
-          </button>
+          <span className="mx-1.5 h-5 w-px bg-white/10" />
 
-          <span className="mx-2 h-4 w-px bg-dim" />
-          <button
-            onClick={() => setStatsOpen(true)}
-            className="rounded-md border border-amber/40 px-3 py-1.5 font-mono text-amber hover:bg-amber/10 transition-colors"
-          >
-            receipt
-          </button>
+          {/* Secondary Tools */}
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setSettings((s) => ({ ...s, autoStart: !s.autoStart }))}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-[11px] transition cursor-pointer ${
+                settings.autoStart
+                  ? "bg-amber/20 text-amber"
+                  : "text-cream/65 hover:bg-white/[0.06] hover:text-cream"
+              }`}
+              title="Auto-Flow: automatically start next interval"
+            >
+              <InfinityIcon className="h-3.5 w-3.5" />
+              <span>flow</span>
+            </button>
 
-          <span className="mx-2 h-4 w-px bg-dim" />
-          <button
-            onClick={() => setMusicOpen((o) => !o)}
-            className={`rounded-md px-3 py-1.5 font-mono ${musicOpen ? "bg-amber/20 text-amber" : "text-gold hover:bg-amber/10"}`}
-            title="Open music picker (M)"
-          >
-            ♪ music
-          </button>
-          <button
-            onClick={() => {
-              ambience.resume();
-              setSettings((s) => ({ ...s, ambientMuted: !s.ambientMuted }));
-            }}
-            className={`rounded-md px-3 py-1.5 font-mono ${settings.ambientMuted ? "text-dim" : "text-gold"}`}
-            title="Toggle ambience (A)"
-          >
-            ambience {settings.ambientMuted ? "off" : "on"}
-          </button>
-          <button
-            onClick={toggleFullscreen}
-            className={`rounded-md px-3 py-1.5 font-mono ${isFullscreen ? "bg-amber/20 text-amber" : "text-gold hover:bg-amber/10"}`}
-            title="Fullscreen (F)"
-          >
-            {isFullscreen ? "⊡ exit" : "⊞ full"}
-          </button>
-          {rainActive && <span className="font-mono text-rain">· rain tonight ·</span>}
+            <button
+              onClick={() => setStatsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-cream/75 hover:bg-white/[0.06] hover:text-amber transition cursor-pointer"
+              title="Session Receipt"
+            >
+              <Receipt className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">receipt</span>
+            </button>
+
+            <button
+              onClick={() => setMusicOpen((o) => !o)}
+              className={`relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-[11px] transition cursor-pointer ${
+                musicOpen
+                  ? "bg-amber/20 text-amber"
+                  : "text-gold hover:bg-white/[0.06] hover:text-amber"
+              }`}
+              title="Open Lounge Panel (M)"
+            >
+              <Headphones className="h-3.5 w-3.5" />
+              <span>lounge</span>
+              {(radioPlaying || anyAmbienceActive) && (
+                <span className="h-1.5 w-1.5 rounded-full bg-amber shadow-[0_0_6px_rgba(var(--amber-rgb),0.9)]" />
+              )}
+            </button>
+
+            <button
+              onClick={() => {
+                ambience.resume();
+                setSettings((s) => ({ ...s, ambientMuted: !s.ambientMuted }));
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-[11px] transition cursor-pointer ${
+                settings.ambientMuted
+                  ? "text-dim hover:bg-white/[0.05] hover:text-cream"
+                  : "text-gold hover:bg-white/[0.06]"
+              }`}
+              title="Toggle Ambience (A)"
+              aria-label="Toggle Ambience"
+            >
+              {settings.ambientMuted ? (
+                <VolumeX className="h-3.5 w-3.5" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5" />
+              )}
+            </button>
+
+            <button
+              onClick={toggleFullscreen}
+              className={`inline-flex items-center justify-center rounded-lg p-1.5 transition cursor-pointer ${
+                isFullscreen
+                  ? "bg-amber/20 text-amber"
+                  : "text-cream/65 hover:bg-white/[0.06] hover:text-amber"
+              }`}
+              title="Fullscreen (F)"
+              aria-label="Toggle Fullscreen"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
         </div>
       </footer>
 
-      <div
-        className={`pointer-events-none fixed bottom-2 right-3 z-30 font-mono text-[10px] uppercase tracking-widest text-dim transition-opacity duration-300 ${
-          controlsVisible ? "opacity-100" : "opacity-0"
-        }`}
-      >
-        {zenMode
-          ? "z / esc · exit zen"
-          : "space · start/pause   m · music   a · ambience   z · zen   f · fullscreen   esc · end"}
-      </div>
+      {/* Subtle Zen-Exit Hint */}
+      {zenMode && (
+        <div
+          className={`pointer-events-none fixed bottom-4 right-5 z-30 font-mono text-[10px] uppercase tracking-[0.25em] text-cream/45 transition-opacity duration-300 ${
+            controlsVisible ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          z / esc · exit zen
+        </div>
+      )}
 
       <MusicPicker
         open={musicOpen}
@@ -578,6 +860,8 @@ export default function JazzBar() {
         settings={settings}
         setSettings={setSettings}
         history={history}
+        onOpenReceipt={() => setStatsOpen(true)}
+        onPlaybackChange={handlePlaybackChange}
       />
 
       <ReceiptModal

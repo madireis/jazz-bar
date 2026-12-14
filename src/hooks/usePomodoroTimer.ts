@@ -146,7 +146,11 @@ export function usePomodoroTimer(settings: JazzbarSettings) {
           setGroove(nextGroove);
           saveGroove(nextGroove);
 
-          const activeTask = currentSettings.tasks.find((t) => !t.done)?.text || "Deep Work";
+          const activeTask =
+            currentSettings.tasks.find((t) => !t.done && t.id === currentSettings.activeTaskId)
+              ?.text ||
+            currentSettings.tasks.find((t) => !t.done)?.text ||
+            "Deep Work";
           saveSessionLog({
             timestamp: Date.now(),
             durationMinutes: currentPreset.work,
