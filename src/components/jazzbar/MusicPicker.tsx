@@ -685,25 +685,29 @@ export default function MusicPicker({
               <span>lounge room</span>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
-              {SCENES.map((sc) => {
+              {SCENES.map((sc, idx) => {
                 const selected = settings.scene === sc.id;
                 return (
                   <button
                     key={sc.id}
                     onClick={() => setSettings((s) => ({ ...s, scene: sc.id }))}
                     className={`group overflow-hidden rounded-xl border text-left transition-all cursor-pointer ${
+                      idx === 0 ? "col-span-2" : ""
+                    } ${
                       selected
                         ? "border-amber/60 ring-1 ring-amber/30 bg-amber/10"
                         : "border-white/10 bg-black/30 hover:border-amber/30"
                     }`}
                   >
-                    <div className="relative h-20 w-full overflow-hidden">
+                    <div
+                      className={`relative w-full overflow-hidden ${idx === 0 ? "h-24" : "h-16"}`}
+                    >
                       <img
                         src={`${import.meta.env.BASE_URL}${sc.image}`}
                         alt={sc.name}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                     </div>
                     <div className="p-2">
                       <div className="font-sans text-xs font-medium text-cream">{sc.name}</div>

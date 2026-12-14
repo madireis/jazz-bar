@@ -16,9 +16,15 @@ export interface ScenePreset {
 
 export const SCENES: ScenePreset[] = [
   {
+    id: "live-bar",
+    name: "Live Jazz Bar",
+    subtitle: "Band, bartender, whiskey & cigars",
+    image: "scenes/live-bar.jpg",
+  },
+  {
     id: "lounge",
-    name: "Midnight Lounge",
-    subtitle: "Grand piano, fireplace & rain",
+    name: "After Hours",
+    subtitle: "Quiet stage, fireplace & rain",
     image: "scenes/lounge.jpg",
   },
   {

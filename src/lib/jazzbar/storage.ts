@@ -32,7 +32,7 @@ export interface TaskItem {
   done: boolean;
 }
 
-export type SceneId = "lounge" | "rain-booth";
+export type SceneId = "live-bar" | "lounge" | "rain-booth";
 
 export interface JazzbarSettings {
   mainVolume: number;
@@ -83,7 +83,7 @@ export const DEFAULT_SETTINGS: JazzbarSettings = {
   ambience: { rain: 0, fire: 0, mumbling: 0, wind: 0, vinyl: 0, cafe: 0 },
   effects: { ...DEFAULT_EFFECTS },
   theme: "classic",
-  scene: "lounge",
+  scene: "live-bar",
   shuffle: false,
   lastTrackId: null,
   lastWasPlaylist: false,
@@ -128,7 +128,10 @@ export function loadSettings(): JazzbarSettings {
       customPreset: { ...DEFAULT_SETTINGS.customPreset, ...(parsed.customPreset ?? {}) },
       effects,
       theme: parsed.theme || "classic",
-      scene: parsed.scene === "rain-booth" ? "rain-booth" : "lounge",
+      scene:
+        parsed.scene === "rain-booth" || parsed.scene === "lounge" || parsed.scene === "live-bar"
+          ? parsed.scene
+          : "live-bar",
       activeTaskId: parsed.activeTaskId ?? null,
     };
   } catch {

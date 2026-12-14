@@ -127,25 +127,27 @@ export default function JazzBar() {
     return () => window.clearInterval(id);
   }, [quote]);
 
+  const particleOptsRef = useRef({
+    stage,
+    scene: settings.scene,
+    rainActive,
+    reducedMotion: !!reducedMotion,
+    visualizerEnabled: settings.effects.visualizer,
+  });
+  particleOptsRef.current = {
+    stage,
+    scene: settings.scene,
+    rainActive,
+    reducedMotion: !!reducedMotion,
+    visualizerEnabled: settings.effects.visualizer,
+  };
+
   // Living particle & light canvas
   useEffect(() => {
-    if (!canvasRef.current || !settings.effects.particles) return;
-    const sys = createParticleSystem(canvasRef.current, () => ({
-      stage,
-      scene: settings.scene,
-      rainActive,
-      reducedMotion: !!reducedMotion,
-      visualizerEnabled: settings.effects.visualizer,
-    }));
+    if (!entered || !canvasRef.current || !settings.effects.particles) return;
+    const sys = createParticleSystem(canvasRef.current, () => particleOptsRef.current);
     return () => sys.stop();
-  }, [
-    settings.effects.particles,
-    settings.effects.visualizer,
-    settings.scene,
-    stage,
-    rainActive,
-    reducedMotion,
-  ]);
+  }, [entered, settings.effects.particles, settings.scene]);
 
   // Fullscreen listener
   useEffect(() => {
@@ -320,14 +322,22 @@ export default function JazzBar() {
 
   return (
     <div className={`theme-${settings.theme} relative h-screen w-screen overflow-hidden`}>
-      {/* Living Atmospheric Backdrop */}
+      {/* Living Atmospheric Backdrop + Synced 60fps Canvas */}
       <div className="absolute inset-0 z-0 overflow-hidden bg-[oklch(0.08_0.012_50)]">
-        <img
-          key={activeScene.id}
-          src={`${import.meta.env.BASE_URL}${activeScene.image}`}
-          alt={activeScene.name}
-          className="scene-image scene-breathe fade-in"
-        />
+        <div className="absolute inset-0 scene-breathe">
+          <img
+            key={activeScene.id}
+            src={`${import.meta.env.BASE_URL}${activeScene.image}`}
+            alt={activeScene.name}
+            className="scene-image fade-in"
+          />
+          {settings.effects.particles && (
+            <canvas
+              ref={canvasRef}
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            />
+          )}
+        </div>
         <div className="bg-scrim" />
         {settings.effects.glow && <div className="warm-glow" />}
         {settings.effects.crt && <div className="crt-overlay" />}
@@ -361,10 +371,11 @@ export default function JazzBar() {
 
           <button
             onClick={() =>
-              setSettings((s) => ({
-                ...s,
-                scene: s.scene === "lounge" ? "rain-booth" : "lounge",
-              }))
+              setSettings((s) => {
+                const idx = SCENES.findIndex((sc) => sc.id === s.scene);
+                const nextScene = SCENES[(idx + 1) % SCENES.length];
+                return { ...s, scene: nextScene.id };
+              })
             }
             className="glass-subtle hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] text-cream/75 transition hover:border-amber/30 hover:text-amber cursor-pointer"
             title="Switch lounge room"
@@ -421,8 +432,6 @@ export default function JazzBar() {
           musicOpen ? "md:pr-[400px]" : ""
         }`}
       >
-        <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
-
         {/* Quote */}
         <div className="relative z-10 max-w-xl px-4 text-center">
           <p className="font-serif text-lg italic leading-snug text-cream/90 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] md:text-2xl">
