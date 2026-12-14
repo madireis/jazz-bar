@@ -3,14 +3,14 @@ const CACHE_NAME = "jazzbar-v1";
 
 // Static assets to cache on install
 const PRECACHE_ASSETS = [
-  "/",
-  "/alarm.wav",
-  "/timerstart.wav",
-  "/rain.ogg",
-  "/fireplace.ogg",
-  "/bar_murmur.ogg",
-  "/bar-bg.jpeg",
-  "/favicon.ico",
+  "./",
+  "./alarm.wav",
+  "./timerstart.wav",
+  "./rain.ogg",
+  "./fireplace.ogg",
+  "./bar_murmur.ogg",
+  "./bar-bg.jpeg",
+  "./favicon.ico",
 ];
 
 self.addEventListener("install", (event) => {

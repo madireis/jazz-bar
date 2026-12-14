@@ -103,10 +103,11 @@ export class Ambience {
     const v = Math.max(0, Math.min(1, level0to100 / 100));
 
     // Prefer original TUI audio files if available
+    const base = import.meta.env.BASE_URL;
     let fileUrl: string | null = null;
-    if (key === "rain") fileUrl = "/rain.ogg";
-    if (key === "fire") fileUrl = "/fireplace.ogg";
-    if (key === "mumbling") fileUrl = "/bar_murmur.ogg";
+    if (key === "rain") fileUrl = `${base}rain.ogg`;
+    if (key === "fire") fileUrl = `${base}fireplace.ogg`;
+    if (key === "mumbling") fileUrl = `${base}bar_murmur.ogg`;
 
     if (fileUrl && typeof Audio !== "undefined") {
       const ctx = this.ensure();

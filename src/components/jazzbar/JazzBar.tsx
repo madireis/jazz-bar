@@ -389,8 +389,8 @@ export default function JazzBar() {
       {/* Full-bleed pixel-art looping video scene */}
       <div className="absolute inset-0 z-0 overflow-hidden bg-[oklch(0.08_0.012_50)]">
         <video
-          src="/bg-loop-smooth.mp4"
-          poster="/bar-bg.jpeg"
+          src={`${import.meta.env.BASE_URL}bg-loop-smooth.mp4`}
+          poster={`${import.meta.env.BASE_URL}bar-bg.jpeg`}
           autoPlay
           loop
           muted

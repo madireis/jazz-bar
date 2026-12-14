@@ -124,8 +124,10 @@ function createPool(url: string, size = 3): () => void {
   };
 }
 
+const base = import.meta.env.BASE_URL;
+
 export const sfx = {
-  start: createPool("/timerstart.wav", 2),
-  growth: createPool("/growth.wav", 2),
-  alarm: createPool("/alarm.wav", 2),
+  start: createPool(`${base}timerstart.wav`, 2),
+  growth: createPool(`${base}growth.wav`, 2),
+  alarm: createPool(`${base}alarm.wav`, 2),
 };

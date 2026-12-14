@@ -258,7 +258,7 @@ export default function MusicPicker({ open, onClose, settings, setSettings }: Pr
           <div className="relative mx-auto mt-4 aspect-square w-[48%] overflow-hidden rounded-full shadow-[0_10px_40px_rgba(0,0,0,0.6)]">
             <video
               ref={videoRef}
-              src="/vinyl.mp4"
+              src={`${import.meta.env.BASE_URL}vinyl.mp4`}
               autoPlay
               loop
               muted
