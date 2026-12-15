@@ -12,14 +12,16 @@ export interface ScenePreset {
   name: string;
   subtitle: string;
   image: string;
+  video?: string;
 }
 
 export const SCENES: ScenePreset[] = [
   {
     id: "live-bar",
     name: "Live Jazz Bar",
-    subtitle: "Band, bartender, whiskey & cigars",
+    subtitle: "Animated band, bartender, whiskey & cigars",
     image: "scenes/live-bar.jpg",
+    video: "scenes/live-bar.mp4",
   },
   {
     id: "lounge",

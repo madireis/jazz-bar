@@ -24,6 +24,7 @@ interface Particle {
 interface Opts {
   stage: number; // 0-4
   scene: SceneId;
+  hasVideo?: boolean;
   rainActive: boolean;
   reducedMotion: boolean;
   visualizerEnabled: boolean;
@@ -226,8 +227,18 @@ export function createParticleSystem(canvas: HTMLCanvasElement, getOpts: () => O
   }
 
   function targets(o: Opts) {
-    if (o.reducedMotion) {
-      return { mote: 0, fire: 0, smoke: 0, note: 0, glint: 0, rain: 0, droplet: 0 };
+    if (o.hasVideo) {
+      // Video already animates the band, bartender, cigar smoke, fire & window rain;
+      // layer subtle music notes + extra rain when Rain ambience is turned up.
+      return {
+        mote: 5 + o.stage * 2,
+        fire: 0,
+        smoke: 0,
+        note: 4 + o.stage * 2,
+        glint: 0,
+        rain: o.rainActive ? 16 : 0,
+        droplet: o.rainActive ? 6 : 0,
+      };
     }
     const isLive = o.scene === "live-bar";
     return {
@@ -259,7 +270,7 @@ export function createParticleSystem(canvas: HTMLCanvasElement, getOpts: () => O
     imgW: number,
     imgH: number,
   ) {
-    if (opts.reducedMotion) return;
+    if (opts.hasVideo) return;
     const t = now / 1000;
 
     if (opts.scene === "live-bar" || opts.scene === "lounge") {

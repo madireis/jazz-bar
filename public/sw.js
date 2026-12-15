@@ -1,5 +1,5 @@
 // Jazz Bar Service Worker — Enables PWA installation + offline support
-const CACHE_NAME = "jazzbar-v4";
+const CACHE_NAME = "jazzbar-v5";
 
 // Static assets to cache on install
 const PRECACHE_ASSETS = [

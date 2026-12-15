@@ -130,6 +130,7 @@ export default function JazzBar() {
   const particleOptsRef = useRef({
     stage,
     scene: settings.scene,
+    hasVideo: !!activeScene.video,
     rainActive,
     reducedMotion: !!reducedMotion,
     visualizerEnabled: settings.effects.visualizer,
@@ -137,6 +138,7 @@ export default function JazzBar() {
   particleOptsRef.current = {
     stage,
     scene: settings.scene,
+    hasVideo: !!activeScene.video,
     rainActive,
     reducedMotion: !!reducedMotion,
     visualizerEnabled: settings.effects.visualizer,
@@ -279,11 +281,23 @@ export default function JazzBar() {
         onClick={enterLounge}
         className={`theme-${settings.theme} group fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-background text-foreground cursor-pointer`}
       >
-        <img
-          src={`${import.meta.env.BASE_URL}${activeScene.image}`}
-          alt=""
-          className="scene-image scale-105 brightness-[0.32] blur-[3px] transition-transform duration-1000 group-hover:scale-[1.07]"
-        />
+        {activeScene.video ? (
+          <video
+            src={`${import.meta.env.BASE_URL}${activeScene.video}`}
+            poster={`${import.meta.env.BASE_URL}${activeScene.image}`}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="scene-image scale-105 brightness-[0.36] blur-[3px] transition-transform duration-1000 group-hover:scale-[1.07]"
+          />
+        ) : (
+          <img
+            src={`${import.meta.env.BASE_URL}${activeScene.image}`}
+            alt=""
+            className="scene-image scale-105 brightness-[0.32] blur-[3px] transition-transform duration-1000 group-hover:scale-[1.07]"
+          />
+        )}
         <div className="bg-scrim" />
 
         <div className="relative z-10 flex flex-col items-center px-6 text-center">
@@ -324,13 +338,27 @@ export default function JazzBar() {
     <div className={`theme-${settings.theme} relative h-screen w-screen overflow-hidden`}>
       {/* Living Atmospheric Backdrop + Synced 60fps Canvas */}
       <div className="absolute inset-0 z-0 overflow-hidden bg-[oklch(0.08_0.012_50)]">
-        <div className="absolute inset-0 scene-breathe">
-          <img
-            key={activeScene.id}
-            src={`${import.meta.env.BASE_URL}${activeScene.image}`}
-            alt={activeScene.name}
-            className="scene-image fade-in"
-          />
+        <div className={`absolute inset-0 ${activeScene.video ? "" : "scene-breathe"}`}>
+          {activeScene.video ? (
+            <video
+              key={activeScene.id}
+              src={`${import.meta.env.BASE_URL}${activeScene.video}`}
+              poster={`${import.meta.env.BASE_URL}${activeScene.image}`}
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="auto"
+              className="scene-image fade-in"
+            />
+          ) : (
+            <img
+              key={activeScene.id}
+              src={`${import.meta.env.BASE_URL}${activeScene.image}`}
+              alt={activeScene.name}
+              className="scene-image fade-in"
+            />
+          )}
           {settings.effects.particles && (
             <canvas
               ref={canvasRef}
